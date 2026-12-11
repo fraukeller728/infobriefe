@@ -46,7 +46,7 @@ mark{background:#ffe27a;border-radius:4px;padding:0 2px;color:inherit}
 .scrim.on{opacity:1;pointer-events:auto}
 .sheet{background:var(--bg);border-radius:26px;width:100%;max-width:780px;max-height:calc(100% - 20px);overflow:auto;transform:translateY(40px) scale(.97);transition:transform .45s var(--sp);overscroll-behavior:contain}
 .scrim.on .sheet{transform:none}
-.shead{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px 22px;background:rgba(245,245,247,.8);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid rgba(0,0,0,.07)}
+.shead{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px 22px;background:rgba(245,245,247,.8);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid rgba(0,0,0,.07)}
 .shead h2{margin:0;font-size:1.3rem;letter-spacing:-.02em}
 .btn{border:0;border-radius:99px;font:inherit;font-size:15px;font-weight:500;padding:8px 16px;cursor:pointer;background:var(--blue);color:#fff;transition:transform .1s}
 .btn:active{transform:scale(.96)}
@@ -163,7 +163,7 @@ grid.addEventListener('click',e=>{const c=e.target.closest('.card');if(c)open(c.
 $('#scrim').addEventListener('click',e=>{if(e.target.id==='scrim')close()});
 addEventListener('keydown',e=>{if(e.key==='Escape')close()});
 [q,von,bis].forEach(i=>i.addEventListener('input',render));
-/* ---------- PDF auslesen ---------- */
+/* ---------- PDF auslesen (allgemeine 2-Spalten-Logik) ---------- */
 const BOLD=/bold|black|heavy|semibold|demi|fett/i;
 const OPS=pdfjsLib.OPS||{};
 function getHorizontalLines(opList,W){
@@ -194,40 +194,45 @@ function getHorizontalLines(opList,W){
  for(const y of ys){if(!dedup.length||Math.abs(dedup[dedup.length-1]-y)>3)dedup.push(y)}
  return dedup;
 }
-function buildTopicFromSection(rawText,who){
- const cleanText=rawText.trim();
- if(!cleanText)return null;
+function isDateOrBoilerplate(str){
+ const s=String(str||'').replace(/\*\*/g,'').replace(/\s+/g,' ').trim();
+ if(!s)return true;
+ if(/\.?\s*\d{1,2}\s*\.\s*\d{1,2}\s*(\.\s*\d{2,4})?/.test(s))return true;
+ if(/^(K[öo]ln,?\s*\d{0,2}\.?|DKG|1450|Infobrief\b|Schuljahr\b|\d{4}\/\d{2}|\d{1,2}|Liebe\s+Kolleg_innen,?)$/i.test(s))return true;
+ return false;
+}
+function sanitizeWho(rawWho){
+ const parts=String(rawWho||'').split(/\s*·\s*/).map(p=>p.trim()).filter(p=>p&&!isDateOrBoilerplate(p));
+ return parts.join(' · ');
+}
+function extractTopicAndContent(rawPara){
+ const text=rawPara.trim();
  const bolds=[];
- cleanText.replace(/\*\*(.+?)\*\*/g,(_,b)=>{if(b.trim())bolds.push(b.trim())});
-
- let topic='';
- let inhalt=cleanText;
-
+ text.replace(/\*\*(.+?)\*\*/g,(_,b)=>{if(b.trim())bolds.push(b.trim())});
  if(bolds.length){
-  // Innerhalb des Abschnitts nach Fettgedrucktem suchen und als Topic übernehmen
-  topic=bolds.find(b=>b.length>=3&&b.length<=95)||bolds[0];
-  inhalt=cleanText.replace(new RegExp('^\\*{0,2}'+rx(topic)+'\\*{0,2}\\s*[:\\-–—]?\\s*\\n*','i'),'').replace(/\*\*/g,'').trim();
-  if(!inhalt)inhalt=cleanText.replace(/\*\*/g,'').trim();
- }else{
-  // Fallback nur ohne Fettgedrucktes: Nummerierung (1., 2., 3.) oder ersten Satz als Topic
-  const plainFull=cleanText.replace(/\*\*/g,'').trim();
-  const numMatch=plainFull.match(/^(\d+\s*\.\s*[^.!?\n]{2,80})/);
-  if(numMatch){
-   topic=numMatch[1].replace(/\s+/g,' ').trim();
-   inhalt=plainFull.slice(numMatch[0].length).replace(/^[:\-–—\s]+/,'').trim()||plainFull;
-  }else{
-   const f=plainFull.split(/(?<=[.!?:])\s/)[0]||plainFull;
-   topic=f.length>65?f.slice(0,62).replace(/\s\S*$/,'')+'…':f;
-   inhalt=plainFull;
-  }
+  const topicRaw=bolds.find(b=>b.length>=2&&b.length<=120)||bolds[0];
+  let inhalt=text.replace(new RegExp('^\\*{0,2}'+rx(topicRaw)+'\\*{0,2}\\s*[:\\-–—]?\\s*','i'),'').replace(/\*\*/g,'').trim();
+  if(!inhalt)inhalt=text.replace(/\*\*/g,'').trim();
+  return{topic:topicRaw.charAt(0).toUpperCase()+topicRaw.slice(1),inhalt};
  }
-
- topic=topic.charAt(0).toUpperCase()+topic.slice(1);
- return{topic,who:(who||'').replace(/\*\*/g,'').trim(),inhalt};
+ const cleanText=text.replace(/\*\*/g,'').trim();
+ const numMatch=cleanText.match(/^(\d+\.\s*[^.!?\n]{2,80})/);
+ if(numMatch){
+  const topic=numMatch[1].trim();
+  const inhalt=cleanText.slice(numMatch[0].length).replace(/^[:\-–—\s]+/,'').trim()||cleanText;
+  return{topic,inhalt};
+ }
+ const firstSent=cleanText.match(/^(.+?[.!?])(\s|$)/);
+ if(firstSent&&firstSent[1].length>=4&&firstSent[1].length<=105){
+  const topic=firstSent[1].replace(/[.!?]+$/,'').trim();
+  return{topic,inhalt:cleanText};
+ }
+ const words=cleanText.split(/\s+/).slice(0,7).join(' ');
+ return{topic:words+(cleanText.split(/\s+/).length>7?'…':''),inhalt:cleanText};
 }
 async function parsePdf(file){
  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
- let nr='',sj='',datum='',intro=[];const rawSecs=[];
+ let nr='',sj='',datum='',intro=[];const out=[];
  const fix=t=>t.replace(/-(\*\*)?\s(\*\*)?(?!und\b|oder\b|bzw\b|sowie\b)([a-zäöüß])/g,'$3').replace(/\*\*\s+\*\*/g,' ').trim();
 
  for(let p=1;p<=pdf.numPages;p++){
@@ -236,94 +241,104 @@ async function parsePdf(file){
   const hLines=getHorizontalLines(opList,W);
   const tc=await page.getTextContent(),fb={};
   const isB=n=>{if(!(n in fb)){try{fb[n]=BOLD.test(page.commonObjs.get(n).name||'')}catch(_){fb[n]=false}}return fb[n]};
-  const its=tc.items.filter(i=>i.str&&i.str.trim()&&i.transform[5]>H*.07).map(i=>({s:i.str,x:i.transform[4],y:i.transform[5],w:i.width,b:isB(i.fontName)}));
+  const its=tc.items.filter(i=>i.str&&i.str.trim()&&i.transform[5]>H*.06).map(i=>({s:i.str,x:i.transform[4],y:i.transform[5],w:i.width,b:isB(i.fontName)}));
   const mk=a=>{a.sort((m,n)=>n.y-m.y||m.x-n.x);const ls=[];for(const i of a){let l=ls[ls.length-1];if(!l||Math.abs(l.y-i.y)>2.5){l={y:i.y,it:[]};ls.push(l)}l.it.push(i)}
    return ls.map(l=>{l.it.sort((m,n)=>m.x-n.x);let t='',ob=false,end=null;for(const i of l.it){const sp=end!==null&&i.x-end>.8&&!/\s$/.test(t);if(ob&&!i.b){t+='**';ob=false}if(sp)t+=' ';if(i.b&&!ob){t+='**';ob=true}t+=i.s;end=i.x+i.w}if(ob)t+='**';return{y:l.y,t:t.replace(/\*\*\s*\*\*/g,'').trim()}}).filter(l=>l.t)};
-  const left=mk(its.filter(i=>i.x<W*.81)),right=mk(its.filter(i=>i.x>=W*.81));
-  const gaps=left.slice(1).map((l,i)=>left[i].y-l.y).filter(g=>g>0).sort((a,b)=>a-b),lh=gaps.length?gaps[Math.floor(gaps.length/2)]:14;
-  const rows=[];for(const r of right){const l=rows[rows.length-1];if(l&&l.last-r.y<=lh*1.7){l.who+=(/\/$/.test(l.who)?' ':' · ')+r.t;l.last=r.y}else rows.push({y:r.y,last:r.y,who:r.t})}
-  if(p===1){const all=left.map(l=>l.t).join(' ');let m=all.match(/Infobrief\s+(\d+)\s*\(\s*(\d{4})\s*\/\s*(\d{2})/);if(m){nr=+m[1];sj=m[2]+'/'+m[3]}
-   m=all.match(/K[öo]ln,\s*(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})/);if(m)datum=`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`}
+  
+  const left=mk(its.filter(i=>i.x<W*.785)),right=mk(its.filter(i=>i.x>=W*.785));
 
+  
+  const gaps=left.slice(1).map((l,i)=>left[i].y-l.y).filter(g=>g>0).sort((a,b)=>a-b),lh=gaps.length?gaps[Math.floor(gaps.length/2)]:14;
+
+  if(p===1){
+   const all=left.map(l=>l.t.replace(/\*\*/g,'')).join(' ');
+   let m=all.match(/Infobrief\s+(\d+)\s*\(\s*(\d{4})\s*\/\s*(\d{2})/);if(m){nr=+m[1];sj=m[2]+'/'+m[3]}
+   m=all.match(/K[öo]ln,\s*(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})/);if(m)datum=`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+  }
+
+  // Rechte Spalte zusammenführen (z. B. "Sekreta-" + "riat" oder "Höt /" + "Wac"), ohne Datum/Boilerplate
+  const mergedRight=[];
+  for(const r of right){
+   const raw=r.t.replace(/\*\*/g,'').trim();
+   if(!raw||isDateOrBoilerplate(raw))continue;
+   const prev=mergedRight[mergedRight.length-1];
+   if(prev&&prev.lastY-r.y<=lh*4.5&&!isDateOrBoilerplate(prev.who)){
+    if(/-$/.test(prev.who))prev.who=prev.who.slice(0,-1)+raw;
+    else if(/\/$/.test(prev.who))prev.who=prev.who+' '+raw;
+    else prev.who=prev.who+' · '+raw;
+    prev.lastY=r.y;
+   }else{
+    mergedRight.push({y:r.y,lastY:r.y,who:raw});
+   }
+  }
+  
+
+  // Zeilen / Bereiche in der Tabelle aufbauen
+  let rowBands=[];
   if(hLines.length>=2){
-   // Mit erkannten horizontalen Trennlinien
-   const pageSecs=[];
    for(let i=0;i<hLines.length-1;i++){
     const topY=hLines[i],botY=hLines[i+1];
-    const whoMatch=rows.filter(r=>r.y<=topY+4&&r.y>=botY-4).map(r=>r.who).join(' · ');
-    const s={who:whoMatch,paras:[],lp:0,ly:0,topY,botY};
-    rawSecs.push(s);pageSecs.push(s);
+    const who=sanitizeWho(mergedRight.filter(r=>r.y<=topY+4&&r.y>=botY-4).map(r=>r.who).join(' · '));
+    rowBands.push({topY,botY,who,lines:[]});
    }
-   for(const l of left){
-    const s=pageSecs.find(sec=>l.y<=sec.topY+3&&l.y>=sec.botY-3);
-    if(!s){if(p===1&&!/^\**(Infobrief\s+\d|K[öo]ln,|Liebe\s)/.test(l.t)){intro.push(l.t.replace(/\*\*/g,''));continue}
-     const fallbackSec=pageSecs[pageSecs.length-1]||rawSecs[rawSecs.length-1];
-     if(!fallbackSec)continue;
-     const brk=l.y;if(fallbackSec.lp===p&&fallbackSec.ly-brk<=lh*1.35&&!/^\**([-•]|\d+\.)/.test(l.t)&&fallbackSec.paras.length)fallbackSec.paras[fallbackSec.paras.length-1]+=' '+l.t;else fallbackSec.paras.push(l.t);fallbackSec.lp=p;fallbackSec.ly=brk;continue}
-    const brk=l.y;if(s.lp===p&&s.ly-brk<=lh*1.35&&!/^\**([-•]|\d+\.)/.test(l.t)&&s.paras.length)s.paras[s.paras.length-1]+=' '+l.t;else s.paras.push(l.t);s.lp=p;s.ly=brk;
+  }else if(mergedRight.length){
+   for(let i=0;i<mergedRight.length;i++){
+    const r=mergedRight[i];
+    const upper=i===0?Infinity:(mergedRight[i-1].y+r.y)/2+4;
+    const lower=i===mergedRight.length-1?-Infinity:(r.y+mergedRight[i+1].y)/2+4;
+    rowBands.push({topY:upper,botY:lower,who:sanitizeWho(r.who),lines:[]});
    }
   }else{
-   // Ohne Trennlinien: Absätze bilden, Zuständige derselben Zeile zuordnen und eigene Boxen pro Abschnitt erzeugen
+   rowBands.push({topY:Infinity,botY:-Infinity,who:'',lines:[]});
+  }
+
+  let pastGreeting=false;
+  for(const l of left){
+   const plainLine=l.t.replace(/\*\*/g,'').trim();
+   if(!plainLine)continue;
+   if(/^(DKG|1450|Infobrief\s+Kollegium|Infobrief\s*\|\s*Kollegium|Schuljahr\s+\d{4}\/\d{2}|\d{1,2})\s*$/i.test(plainLine))continue;
+   if(p===1&&/^(Infobrief\s+\d|K[öo]ln,|Liebe\s|bitte nehmt folgende Informationen zur Kenntnis)/i.test(plainLine)){
+    if(!/^Infobrief\s+\d/i.test(plainLine))intro.push(plainLine);
+    continue;
+   }
+   if(/^(Viele Gr[üu][ßs]e|Herzliche Gr[üu][ßs]e|Mit freundlichen Gr[üu][ßs]en|Barbara und Tim\b)/i.test(plainLine))pastGreeting=true;
+   if(pastGreeting)continue;
+
+   let band=rowBands.find(b=>l.y<=b.topY+3&&l.y>=b.botY-3);
+   if(!band){
+    band=l.y>rowBands[0].topY?rowBands[0]:rowBands[rowBands.length-1];
+   }
+   band.lines.push(l);
+  }
+
+  // In jeder Zeile: Absätze erkennen; für jeden Absatz eine eigene Box mit demselben Zuständigen und Topic
+  for(const band of rowBands){
+   if(!band.lines.length)continue;
+   const cleanWho=sanitizeWho(band.who);
    const paras=[];
-   for(const l of left){
-    if(p===1&&!paras.length&&/^\**(Infobrief\s+\d|K[öo]ln,|Liebe\s)/.test(l.t.replace(/\*\*/g,''))){intro.push(l.t.replace(/\*\*/g,''));continue}
+   for(const l of band.lines){
     const prev=paras[paras.length-1];
-    const startsNewListOrBold=/^\**([-•]|\d+\.)/.test(l.t);
-    if(prev&&prev.p===p&&(prev.y-l.y)<=lh*1.35&&!startsNewListOrBold){
-     prev.t+=' '+l.t;prev.y=l.y;
+    const isNewPara=!prev||(prev.y-l.y)>lh*1.35||/^\**([-•]|\d+\.)/.test(l.t);
+    if(isNewPara){
+     paras.push({y:l.y,t:l.t});
     }else{
-     paras.push({p,y:l.y,t:l.t});
+     prev.t+=' '+l.t;
+     prev.y=l.y;
     }
    }
-
-   // Jeder Zeile rechts (row) ihren vertikalen Bereich zuweisen
-   const rowBands=rows.map((r,idx)=>{
-    const upper=idx===0?Infinity:(rows[idx-1].y+r.y)/2+6;
-    const lower=idx===rows.length-1?-Infinity:(r.y+rows[idx+1].y)/2+6;
-    return{who:r.who,upper,lower,chunks:[]};
-   });
 
    for(const para of paras){
-    const cleanP=fix(para.t);
-    if(!cleanP)continue;
-    let band=rowBands.find(b=>para.y<=b.upper&&para.y>b.lower);
-    if(!band&&rowBands.length){
-     band=para.y>rowBands[0].upper?rowBands[0]:rowBands[rowBands.length-1];
-    }
-    if(band){
-     const startsBoldOrNum=/^(\*\*.+?\*\*|\d+\s*\.)/.test(cleanP);
-     if(startsBoldOrNum&&band.chunks.length){
-      band.chunks.push([cleanP]);
-     }else{
-      if(!band.chunks.length)band.chunks.push([]);
-      band.chunks[band.chunks.length-1].push(cleanP);
-     }
-    }else{
-     // Falls rechts gar keine Einträge stehen: jeden neuen Fett-/Nummerierungs-Absatz als eigene Box nehmen
-     const startsBoldOrNum=/^(\*\*.+?\*\*|\d+\s*\.)/.test(cleanP);
-     if(startsBoldOrNum||!rawSecs.length){
-      rawSecs.push({who:'',paras:[cleanP]});
-     }else{
-      rawSecs[rawSecs.length-1].paras.push(cleanP);
-     }
-    }
-   }
-
-   for(const b of rowBands){
-    for(const ch of b.chunks){
-     if(ch.length)rawSecs.push({who:b.who,paras:ch});
-    }
+    const cleaned=fix(para.t);
+    if(!cleaned||isDateOrBoilerplate(cleaned))continue;
+    const{topic,inhalt}=extractTopicAndContent(cleaned);
+    out.push({topic,who:cleanWho,inhalt});
    }
   }
  }
 
- const out=[];
- for(const s of rawSecs){
-  const full=s.paras.map(fix).filter(Boolean).join('\n\n');
-  const item=buildTopicFromSection(full,s.who);
-  if(item)out.push(item);
- }
  if(!sj&&datum){const[y,m]=datum.split('-').map(Number),a=m>=8?y:y-1;sj=a+'/'+String(a+1).slice(2)}
+
+
  return{nr,datum,sj,intro:fix(intro.join(' ')),secs:out};
 }
 /* ---------- Prüfschritt und Veröffentlichen ---------- */
