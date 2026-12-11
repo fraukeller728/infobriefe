@@ -66,6 +66,7 @@ mark{background:#ffe27a;border-radius:4px;padding:0 2px;color:inherit}
 
 .brand img{width:28px;height:auto}
 .hd{font-weight:400;color:var(--mute);font-size:.9rem}.hb{display:flex;gap:8px;flex-wrap:wrap}
+#out[hidden]{display:none}
 #login{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:20px}
 #login[hidden]{display:none}
 #lf{background:#fff;border-radius:26px;padding:34px 28px;width:100%;max-width:360px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.08);display:flex;flex-direction:column;gap:14px}
@@ -122,7 +123,7 @@ $('#lf').addEventListener('submit',async e=>{e.preventDefault();$('#le').textCon
 $('#out').onclick=async()=>{await sb.auth.signOut();location.reload()};
 async function start(){
  const{data:{session}}=await sb.auth.getSession();
- if(!session){$('#login').hidden=false;return}
+ if(!session){$('#login').hidden=false;$('#out').hidden=true;return}
  $('#login').hidden=true;$('#out').hidden=false;
  const a=await sb.from('admins').select('user_id').eq('user_id',session.user.id).maybeSingle();
  isAdmin=!!a.data;$('#adm').hidden=!isAdmin;await load();
@@ -163,7 +164,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape')close()});
 const BOLD=/bold|black|heavy|semibold|demi|fett/i;
 async function parsePdf(file){
  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
- let nr='',sj='',datum='',intro=[];const secs=[];let cur=null;
+ let nr='',sj='',datum='',intro=[];const secs=[];
  for(let p=1;p<=pdf.numPages;p++){
   const page=await pdf.getPage(p),vp=page.getViewport({scale:1}),W=vp.width,H=vp.height;
   await page.getOperatorList().catch(()=>{});
