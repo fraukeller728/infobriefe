@@ -197,7 +197,7 @@ function getHorizontalLines(opList,W){
 function isDateOrBoilerplate(str){
  const s=String(str||'').replace(/\*\*/g,'').replace(/\s+/g,' ').trim();
  if(!s)return true;
- if(/\.?\s*\d{1,2}\s*\.\s*\d{1,2}\s*(\.\s*\d{2,4})?/.test(s))return true;
+ if(s.length<=45&&/^\.?\s*\d{1,2}\s*\.\s*\d{1,2}\s*(\.\s*\d{2,4})?\s*$/.test(s))return true;
  if(/^(K[öo]ln,?\s*\d{0,2}\.?|DKG|1450|Infobrief\b|Schuljahr\b|\d{4}\/\d{2}|\d{1,2}|Liebe\s+Kolleg_innen,?)$/i.test(s))return true;
  return false;
 }
@@ -210,25 +210,22 @@ function extractTopicAndContent(rawPara){
  const bolds=[];
  text.replace(/\*\*(.+?)\*\*/g,(_,b)=>{if(b.trim())bolds.push(b.trim())});
  if(bolds.length){
-  const topicRaw=bolds.find(b=>b.length>=2&&b.length<=120)||bolds[0];
-  let inhalt=text.replace(new RegExp('^\\*{0,2}'+rx(topicRaw)+'\\*{0,2}\\s*[:\\-–—]?\\s*','i'),'').replace(/\*\*/g,'').trim();
-  if(!inhalt)inhalt=text.replace(/\*\*/g,'').trim();
-  return{topic:topicRaw.charAt(0).toUpperCase()+topicRaw.slice(1),inhalt};
+  const topicRaw=bolds.find(b=>b.length>=2&&b.length<=85)||bolds[0];
+  const topicClean=topicRaw.replace(/[.!?]+$/,'').trim();
+  const inhalt=text.replace(/\*\*/g,'').trim();
+  return{topic:topicClean.charAt(0).toUpperCase()+topicClean.slice(1),inhalt};
  }
  const cleanText=text.replace(/\*\*/g,'').trim();
- const numMatch=cleanText.match(/^(\d+\.\s*[^.!?\n]{2,80})/);
+ const numMatch=cleanText.match(/^(\d+\.\s*[^.!?\n]{2,70})/);
  if(numMatch){
-  const topic=numMatch[1].trim();
-  const inhalt=cleanText.slice(numMatch[0].length).replace(/^[:\-–—\s]+/,'').trim()||cleanText;
-  return{topic,inhalt};
+  return{topic:numMatch[1].trim(),inhalt:cleanText};
  }
  const firstSent=cleanText.match(/^(.+?[.!?])(\s|$)/);
- if(firstSent&&firstSent[1].length>=4&&firstSent[1].length<=105){
-  const topic=firstSent[1].replace(/[.!?]+$/,'').trim();
-  return{topic,inhalt:cleanText};
+ if(firstSent&&firstSent[1].length>=4&&firstSent[1].length<=75){
+  return{topic:firstSent[1].replace(/[.!?]+$/,'').trim(),inhalt:cleanText};
  }
- const words=cleanText.split(/\s+/).slice(0,7).join(' ');
- return{topic:words+(cleanText.split(/\s+/).length>7?'…':''),inhalt:cleanText};
+ const words=cleanText.split(/\s+/).slice(0,6).join(' ');
+ return{topic:words+(cleanText.split(/\s+/).length>6?'…':''),inhalt:cleanText};
 }
 async function parsePdf(file){
  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
@@ -241,13 +238,11 @@ async function parsePdf(file){
   const hLines=getHorizontalLines(opList,W);
   const tc=await page.getTextContent(),fb={};
   const isB=n=>{if(!(n in fb)){try{fb[n]=BOLD.test(page.commonObjs.get(n).name||'')}catch(_){fb[n]=false}}return fb[n]};
-  const its=tc.items.filter(i=>i.str&&i.str.trim()&&i.transform[5]>H*.06).map(i=>({s:i.str,x:i.transform[4],y:i.transform[5],w:i.width,b:isB(i.fontName)}));
+  const its=tc.items.filter(i=>i.str&&i.str.trim()&&i.transform[5]>H*.025).map(i=>({s:i.str,x:i.transform[4],y:i.transform[5],w:i.width,b:isB(i.fontName)}));
   const mk=a=>{a.sort((m,n)=>n.y-m.y||m.x-n.x);const ls=[];for(const i of a){let l=ls[ls.length-1];if(!l||Math.abs(l.y-i.y)>2.5){l={y:i.y,it:[]};ls.push(l)}l.it.push(i)}
    return ls.map(l=>{l.it.sort((m,n)=>m.x-n.x);let t='',ob=false,end=null;for(const i of l.it){const sp=end!==null&&i.x-end>.8&&!/\s$/.test(t);if(ob&&!i.b){t+='**';ob=false}if(sp)t+=' ';if(i.b&&!ob){t+='**';ob=true}t+=i.s;end=i.x+i.w}if(ob)t+='**';return{y:l.y,t:t.replace(/\*\*\s*\*\*/g,'').trim()}}).filter(l=>l.t)};
-  
-  const left=mk(its.filter(i=>i.x<W*.785)),right=mk(its.filter(i=>i.x>=W*.785));
 
-  
+  const left=mk(its.filter(i=>i.x<W*.785)),right=mk(its.filter(i=>i.x>=W*.785));
   const gaps=left.slice(1).map((l,i)=>left[i].y-l.y).filter(g=>g>0).sort((a,b)=>a-b),lh=gaps.length?gaps[Math.floor(gaps.length/2)]:14;
 
   if(p===1){
@@ -256,7 +251,6 @@ async function parsePdf(file){
    m=all.match(/K[öo]ln,\s*(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})/);if(m)datum=`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
   }
 
-  // Rechte Spalte zusammenführen (z. B. "Sekreta-" + "riat" oder "Höt /" + "Wac"), ohne Datum/Boilerplate
   const mergedRight=[];
   for(const r of right){
    const raw=r.t.replace(/\*\*/g,'').trim();
@@ -271,74 +265,80 @@ async function parsePdf(file){
     mergedRight.push({y:r.y,lastY:r.y,who:raw});
    }
   }
-  
 
-  // Zeilen / Bereiche in der Tabelle aufbauen
-  let rowBands=[];
-  if(hLines.length>=2){
-   for(let i=0;i<hLines.length-1;i++){
-    const topY=hLines[i],botY=hLines[i+1];
-    const who=sanitizeWho(mergedRight.filter(r=>r.y<=topY+4&&r.y>=botY-4).map(r=>r.who).join(' · '));
-    rowBands.push({topY,botY,who,lines:[]});
-   }
-  }else if(mergedRight.length){
-   for(let i=0;i<mergedRight.length;i++){
-    const r=mergedRight[i];
-    const upper=i===0?Infinity:(mergedRight[i-1].y+r.y)/2+4;
-    const lower=i===mergedRight.length-1?-Infinity:(r.y+mergedRight[i+1].y)/2+4;
-    rowBands.push({topY:upper,botY:lower,who:sanitizeWho(r.who),lines:[]});
-   }
-  }else{
-   rowBands.push({topY:Infinity,botY:-Infinity,who:'',lines:[]});
-  }
+  const crossedLine=(y1,y2)=>hLines.some(hy=>y1>hy+1&&y2<hy-1);
 
+  const rawParas=[];
   let pastGreeting=false;
   for(const l of left){
    const plainLine=l.t.replace(/\*\*/g,'').trim();
    if(!plainLine)continue;
-   if(/^(DKG|1450|Infobrief\s+Kollegium|Infobrief\s*\|\s*Kollegium|Schuljahr\s+\d{4}\/\d{2}|\d{1,2})\s*$/i.test(plainLine))continue;
-   if(p===1&&/^(Infobrief\s+\d|K[öo]ln,|Liebe\s|bitte nehmt folgende Informationen zur Kenntnis)/i.test(plainLine)){
+   if(/^(DKG|1450|Infobrief\s+Kollegium|Infobrief\s*\|\s*Kollegium|Schuljahr\s+\d{4}\/\d{2})\s*$/i.test(plainLine))continue;
+   if(l.y<H*.04&&/^\d{1,2}$/.test(plainLine))continue;
+   if(p===1&&/^(Infobrief\s+\d|K[öo]ln,|Liebe\s+Kolleg_innen,?\s*$|bitte nehmt folgende Informationen zur Kenntnis:?\s*$)/i.test(plainLine)){
     if(!/^Infobrief\s+\d/i.test(plainLine))intro.push(plainLine);
     continue;
    }
    if(/^(Viele Gr[üu][ßs]e|Herzliche Gr[üu][ßs]e|Mit freundlichen Gr[üu][ßs]en|Barbara und Tim\b)/i.test(plainLine))pastGreeting=true;
    if(pastGreeting)continue;
 
-   let band=rowBands.find(b=>l.y<=b.topY+3&&l.y>=b.botY-3);
-   if(!band){
-    band=l.y>rowBands[0].topY?rowBands[0]:rowBands[rowBands.length-1];
+   const prev=rawParas[rawParas.length-1];
+   const gap=prev?prev.lastY-l.y:0;
+   const hitRule=prev?crossedLine(prev.lastY,l.y):false;
+   const startsWithBullet=/^\**([-•]|\d+\.)\s/.test(l.t);
+   const startsWithBoldLead=/^\*\*[^*]{3,110}\*\*/.test(l.t.trim());
+   const prevEndedSentence=prev?/[.!?…]["»”\)]?\s*(\*\*)?$/.test(prev.rawText.trim()):true;
+
+   // Neuer Absatz bei horizontaler Trennlinie, deutlichem Abstand oder neuem fettem Satzanfang
+   const isNewPara=!prev||hitRule||gap>lh*2.15||(startsWithBoldLead&&prevEndedSentence&&gap>lh*1.05);
+
+   if(isNewPara){
+    rawParas.push({
+     y:l.y,
+     lastY:l.y,
+     rawText:l.t,
+     lines:[l.t]
+    });
+   }else{
+    if(startsWithBullet){
+     prev.rawText+='\n'+l.t;
+    }else{
+     prev.rawText+=' '+l.t;
+    }
+    prev.lines.push(l.t);
+    prev.lastY=l.y;
    }
-   band.lines.push(l);
   }
 
-  // In jeder Zeile: Absätze erkennen; für jeden Absatz eine eigene Box mit demselben Zuständigen und Topic
-  for(const band of rowBands){
-   if(!band.lines.length)continue;
-   const cleanWho=sanitizeWho(band.who);
-   const paras=[];
-   for(const l of band.lines){
-    const prev=paras[paras.length-1];
-    const isNewPara=!prev||(prev.y-l.y)>lh*1.35||/^\**([-•]|\d+\.)/.test(l.t);
-    if(isNewPara){
-     paras.push({y:l.y,t:l.t});
-    }else{
-     prev.t+=' '+l.t;
-     prev.y=l.y;
+  for(const para of rawParas){
+   const cleaned=fix(para.rawText);
+   if(!cleaned||isDateOrBoilerplate(cleaned))continue;
+
+   let who='';
+   if(mergedRight.length){
+    let best=mergedRight[0],bestDist=Math.abs(mergedRight[0].y-para.y);
+    for(const r of mergedRight){
+     const d=Math.abs(r.y-para.y);
+     if(d<bestDist){best=r;bestDist=d}
     }
+    if(bestDist<=lh*14)who=sanitizeWho(best.who);
    }
 
-   for(const para of paras){
-    const cleaned=fix(para.t);
-    if(!cleaned||isDateOrBoilerplate(cleaned))continue;
-    const{topic,inhalt}=extractTopicAndContent(cleaned);
-    out.push({topic,who:cleanWho,inhalt});
+   const prevOut=out[out.length-1];
+   const prevLooksIncomplete=prevOut&&!/[.!?…]["»”\)]?$/.test(prevOut.inhalt.trim());
+   const curStartsLowerOrContinue=/^([a-zäöüß]|[-•]\s)/.test(cleaned.replace(/\*\*/g,'').trim());
+   if(p>1&&prevOut&&prevLooksIncomplete&&curStartsLowerOrContinue&&!/^\*\*[^*]{3,90}\*\*\s*$/.test(para.lines[0].trim())){
+    prevOut.inhalt=(prevOut.inhalt+'\n\n'+cleaned).trim();
+    if(!prevOut.who&&who)prevOut.who=who;
+    continue;
    }
+
+   const{topic,inhalt}=extractTopicAndContent(cleaned);
+   out.push({topic,who,inhalt});
   }
  }
 
  if(!sj&&datum){const[y,m]=datum.split('-').map(Number),a=m>=8?y:y-1;sj=a+'/'+String(a+1).slice(2)}
-
-
  return{nr,datum,sj,intro:fix(intro.join(' ')),secs:out};
 }
 /* ---------- Prüfschritt und Veröffentlichen ---------- */
