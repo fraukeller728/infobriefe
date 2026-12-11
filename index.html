@@ -6,6 +6,7 @@
 <title>Infobriefe · Kollegium</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<meta name="claude:search" content="Prototyp einer Schul-Webseite im Apple-Stil für wöchentliche Infobriefe ans Kollegium. Briefe erscheinen als Blöcke mit Topics, sortiert nach Datum, mit Suche, Datumsfilter, Neu-Markierung und Detailansicht. Ähnelt einer Nachrichten- oder Notizen-App.">
 <style>
 :root{color-scheme:light;--bg:#f5f5f7;--card:#fff;--ink:#1d1d1f;--mute:#6e6e73;--line:#d2d2d7;--blue:#0071e3;--red:#ff3b30;--sp:cubic-bezier(.32,.72,0,1);
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -15,7 +16,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.47 -apple-sy
 header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:rgba(245,245,247,.72);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid rgba(0,0,0,.08)}
 .bar{max-width:1100px;margin:auto;padding:12px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:10px;font-weight:600;letter-spacing:-.01em;margin-right:auto}
-.brand img{width:28px;height:auto}
+.brand svg{width:30px;height:34px}
 .search{position:relative;flex:1 1 260px;max-width:420px}
 .search input{width:100%;height:38px;border:0;border-radius:10px;background:rgba(118,118,128,.12);padding:0 12px 0 36px;font:inherit;font-size:16px;color:var(--ink)}
 .search input:focus{outline:3px solid rgba(0,113,227,.35);background:#fff}
@@ -45,19 +46,25 @@ mark{background:#ffe27a;border-radius:4px;padding:0 2px;color:inherit}
 .scrim.on{opacity:1;pointer-events:auto}
 .sheet{background:var(--bg);border-radius:26px;width:100%;max-width:780px;max-height:calc(100% - 20px);overflow:auto;transform:translateY(40px) scale(.97);transition:transform .45s var(--sp);overscroll-behavior:contain}
 .scrim.on .sheet{transform:none}
-.shead{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px 22px;background:rgba(245,245,247,.85);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid rgba(0,0,0,.07);flex-wrap:wrap}
+.shead{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px 22px;background:rgba(245,245,247,.8);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid rgba(0,0,0,.07)}
 .shead h2{margin:0;font-size:1.3rem;letter-spacing:-.02em}
 .btn{border:0;border-radius:99px;font:inherit;font-size:15px;font-weight:500;padding:8px 16px;cursor:pointer;background:var(--blue);color:#fff;transition:transform .1s}
 .btn:active{transform:scale(.96)}
 .btn.g{background:rgba(118,118,128,.14);color:var(--ink)}
-.btn.danger{background:rgba(255,59,48,.12);color:var(--red)}
-.btn.add-box{width:100%;padding:12px;border-radius:16px;background:rgba(0,113,227,.1);color:var(--blue);font-weight:600}
 .sbody{padding:18px 22px 28px;display:flex;flex-direction:column;gap:14px}
 .sec{background:#fff;border-radius:18px;padding:18px 20px}
 .sec h3{margin:0 0 6px;font-size:1.1rem;letter-spacing:-.01em}
 .who{display:inline-block;font-size:12.5px;font-weight:600;color:var(--blue);background:rgba(0,113,227,.1);border-radius:99px;padding:2px 10px;margin-bottom:8px}
 .sec p{margin:0 0 8px;font-size:16px}.sec p:last-child{margin:0}
+.sec table{border-collapse:collapse;margin:8px 0;font-size:14px}
+.sec td,.sec th{border:1px solid var(--line);padding:3px 11px;text-align:left}
+.sec td.y{background:#fff25c}
 .intro{color:var(--mute);margin:0 4px}
+.tbl{overflow-x:auto}
+@media(max-width:600px){main{padding-top:22px}.scrim{padding:0;align-items:flex-end}.sheet{max-height:94%;border-radius:26px 26px 0 0}.dates{width:100%}.dates input{flex:1}}
+@media(prefers-reduced-motion:reduce){.card,.sheet,.scrim{transition:opacity .2s}.card:hover{transform:none}.sheet{transform:none}}
+
+.brand img{width:28px;height:auto}
 .hd{font-weight:400;color:var(--mute);font-size:.9rem}.hb{display:flex;gap:8px;flex-wrap:wrap}
 #login{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:20px}
 #login[hidden]{display:none}
@@ -71,8 +78,6 @@ mark{background:#ffe27a;border-radius:4px;padding:0 2px;color:inherit}
 .sec label{display:block;font-size:13px;color:var(--mute);margin-bottom:10px}.sec label input,.sec label textarea{margin-top:4px;color:var(--ink);font-size:15px}
 .f3{display:grid;grid-template-columns:90px 1fr 1fr;gap:10px}.warn{color:#b25000;font-size:14px;margin:0 0 6px}.msg{color:var(--red);font-size:14px;margin:6px 0 0;min-height:1.2em}
 .btn:disabled{opacity:.5}
-@media(max-width:600px){main{padding-top:22px}.scrim{padding:0;align-items:flex-end}.sheet{max-height:94%;border-radius:26px 26px 0 0}.dates{width:100%}.dates input{flex:1}.f3{grid-template-columns:1fr}}
-@media(prefers-reduced-motion:reduce){.card,.sheet,.scrim{transition:opacity .2s}.card:hover{transform:none}.sheet{transform:none}}
 </style>
 </head>
 <body>
@@ -84,18 +89,14 @@ mark{background:#ffe27a;border-radius:4px;padding:0 2px;color:inherit}
 <main>
 <h1>Infobriefe</h1>
 <p class="sub">Schuljahr 2026/27 · Kollegium · neueste zuerst</p>
-<div id="adm" hidden>
-  <label class="btn" for="pdf">Hier PDF hochladen</label>
-  <input id="pdf" type="file" accept="application/pdf" hidden>
-  <button class="btn g" id="newManual" type="button">+ Infobrief manuell anlegen</button>
-</div>
+<div id="adm" hidden><label class="btn" for="pdf">Hier PDF hochladen</label><input id="pdf" type="file" accept="application/pdf" hidden><button class="btn g" id="addManual" type="button">+ Neue Box / Brief</button></div>
 <div class="grid" id="grid"></div>
 <div class="empty" id="empty" hidden>Keine Treffer. Probier einen anderen Suchbegriff.</div>
 </main>
 <div class="scrim" id="scrim" aria-hidden="true"><div class="sheet" role="dialog" aria-modal="true" id="sheet"></div></div>
 <div id="login" hidden><form id="lf"><img src="wappenlogo.png" alt="DKG"><h1>Infobriefe</h1><span id="lt" style="color:var(--mute)">Passwort fürs Kollegium</span><input id="lp" type="password" autocomplete="current-password" placeholder="Passwort" aria-label="Passwort" required><p id="le" role="alert"></p><button class="btn" type="submit">Anmelden</button><a href="#" id="lw">Admin-Anmeldung</a></form></div>
 <script>
-/* ===== KONFIGURATION ===== */
+/* ===== KONFIGURATION (siehe ANLEITUNG.md) ===== */
 const CONFIG={
  SUPABASE_URL:"https://hulmqnrzcwancgafkdyt.supabase.co",
  SUPABASE_ANON_KEY:"sb_publishable_n9phRRdF9SAIbdRulDs02Q_RFaqcb_B",
@@ -105,14 +106,13 @@ const CONFIG={
 const sb=supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_ANON_KEY);
 pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const $=s=>document.querySelector(s),grid=$('#grid'),q=$('#q'),von=$('#von'),bis=$('#bis');
-let L=[],isAdmin=false,draft=null;
+let L=[],isAdmin=false,adminMode=false,draft=null;
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rx=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const fmt=d=>new Date(d+'T12:00').toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'long',year:'numeric'});
 const plain=h=>h.replace(/<[^>]+>/g,' ');
 const hl=(h,t)=>t?h.replace(new RegExp('('+rx(E(t))+')(?![^<]*>)','gi'),'<mark>$1</mark>'):h;
 function body(t){return E(t).split(/\n\s*\n/).map(p=>'<p>'+p.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/(https?:\/\/[^\s<]+?)([.,;:)]*)(?=\s|$|<)/g,'<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>$2').replace(/\n/g,'<br>')+'</p>').join('')}
-
 /* ---------- Anmeldung ---------- */
 let loginAdmin=false;
 $('#lw').onclick=e=>{e.preventDefault();loginAdmin=!loginAdmin;$('#lw').textContent=loginAdmin?'Zur Kollegiums-Anmeldung':'Admin-Anmeldung';$('#lt').textContent=loginAdmin?'Admin-Passwort':'Passwort fürs Kollegium'};
@@ -120,7 +120,6 @@ $('#lf').addEventListener('submit',async e=>{e.preventDefault();$('#le').textCon
  const{error}=await sb.auth.signInWithPassword({email:loginAdmin?CONFIG.ADMIN_EMAIL:CONFIG.LESE_EMAIL,password:$('#lp').value});
  if(error){$('#le').textContent='Anmeldung fehlgeschlagen: '+error.message;return}$('#lp').value='';start()});
 $('#out').onclick=async()=>{await sb.auth.signOut();location.reload()};
-
 async function start(){
  const{data:{session}}=await sb.auth.getSession();
  if(!session){$('#login').hidden=false;return}
@@ -128,22 +127,12 @@ async function start(){
  const a=await sb.from('admins').select('user_id').eq('user_id',session.user.id).maybeSingle();
  isAdmin=!!a.data;$('#adm').hidden=!isAdmin;await load();
 }
-
 async function load(){
  const{data,error}=await sb.from('briefe').select('id,nr,datum,schuljahr,intro,pdf_pfad,abschnitte(pos,topic,zustaendige,inhalt)').order('datum',{ascending:false});
  if(error){grid.innerHTML='';$('#empty').hidden=false;$('#empty').textContent='Laden fehlgeschlagen: '+error.message;return}
- L=data.map(b=>({
-  id:b.id,
-  nr:b.nr,
-  date:b.datum,
-  sj:b.schuljahr,
-  pdf:b.pdf_pfad,
-  intro:b.intro||'',
-  s:b.abschnitte.sort((x,y)=>x.pos-y.pos).map(x=>[x.topic,x.zustaendige||'',body(x.inhalt),x.inhalt])
- }));
+ L=data.map(b=>({id:b.id,nr:b.nr,date:b.datum,sj:b.schuljahr,pdf:b.pdf_pfad,intro:b.intro||'',s:b.abschnitte.sort((x,y)=>x.pos-y.pos).map(x=>[x.topic,x.zustaendige||'',body(x.inhalt),x.inhalt])}));
  $('#empty').textContent='Keine Treffer. Probier einen anderen Suchbegriff.';render();
 }
-
 /* ---------- Liste und Suche ---------- */
 function hay(l){return(l.intro+' '+l.s.map(x=>x[0]+' '+x[1]+' '+plain(x[2])).join(' ')).toLowerCase()}
 function render(){
@@ -153,316 +142,108 @@ function render(){
   return `<button class="card" data-id="${l.id}"><div class="top"><div><span class="nr">Brief ${l.nr}</span>${l.id===top?'<span class="new">Neu</span>':''}</div><span class="date">${new Date(l.date+'T12:00').toLocaleDateString('de-DE',{day:'numeric',month:'short'})}</span></div>${hits?`<div class="hits">${hits} Treffer</div>`:''}<ul>${l.s.slice(0,5).map(x=>`<li>${hl(E(x[0]),t)}</li>`).join('')}</ul>${n>5?`<div class="more">+ ${n-5} weitere Themen</div>`:''}</button>`}).join('');
  $('#empty').hidden=r.length>0;
 }
-
 function openSheet(html){$('#sheet').innerHTML=html;$('#scrim').classList.add('on');$('#scrim').setAttribute('aria-hidden','false');document.body.style.overflow='hidden';$('#sheet').scrollTop=0}
 function close(){$('#scrim').classList.remove('on');$('#scrim').setAttribute('aria-hidden','true');document.body.style.overflow=''}
-
 function open(id){
  const l=L.find(x=>x.id===id),t=q.value.trim();
- openSheet(`<div class="shead"><h2>Infobrief ${l.nr} <span class="hd">· ${fmt(l.date)}</span></h2><div class="hb">${l.pdf?'<button class="btn g" id="dl">Original-PDF</button>':''}${isAdmin?'<button class="btn g" id="edit">Bearbeiten</button><button class="btn danger" id="del">Löschen</button>':''}<button class="btn" id="x">Fertig</button></div></div><div class="sbody">${l.intro?`<p class="intro">${E(l.intro)}</p>`:''}${l.s.map(x=>`<section class="sec"><h3>${hl(E(x[0]),t)}</h3>${x[1]?`<span class="who">${E(x[1])}</span>`:''}${hl(x[2],t)}</section>`).join('')}</div>`);
+ openSheet(`<div class="shead"><h2>Infobrief ${l.nr} <span class="hd">· ${fmt(l.date)}</span></h2><div class="hb">${l.pdf?'<button class="btn g" id="dl">Original-PDF</button>':''}${isAdmin?'<button class="btn g" id="ed">Bearbeiten</button><button class="btn g" id="del">Löschen</button>':''}<button class="btn" id="x">Fertig</button></div></div><div class="sbody">${l.intro?`<p class="intro">${E(l.intro)}</p>`:''}${l.s.map(x=>`<section class="sec"><h3>${hl(E(x[0]),t)}</h3>${x[1]?`<span class="who">${E(x[1])}</span>`:''}${hl(x[2],t)}</section>`).join('')}</div>`);
  $('#x').onclick=close;
  if(l.pdf)$('#dl').onclick=async e=>{const{data,error}=await sb.storage.from('infobriefe').createSignedUrl(l.pdf,120,{download:`Infobrief_${l.nr}.pdf`});if(error){e.target.textContent='Fehler';return}location.href=data.signedUrl};
  if(isAdmin){
-  $('#edit').onclick=()=>{
-   draft={
-    editId:l.id,
-    nr:l.nr,
-    datum:l.date,
-    sj:l.sj,
-    intro:l.intro,
-    pdf_pfad:l.pdf,
-    file:null,
-    secs:l.s.map(x=>({topic:x[0],who:x[1],inhalt:x[3]}))
-   };
-   review();
-  };
+  $('#ed').onclick=()=>{draft={editId:l.id,nr:l.nr,datum:l.date,sj:l.sj,intro:l.intro,pdf_pfad:l.pdf,file:null,secs:l.s.map(x=>({topic:x[0],who:x[1],inhalt:x[3]}))};review()};
   $('#del').onclick=async e=>{if(e.target.dataset.s!=='1'){e.target.dataset.s='1';e.target.textContent='Wirklich löschen?';return}
    if(l.pdf)await sb.storage.from('infobriefe').remove([l.pdf]);await sb.from('briefe').delete().eq('id',l.id);close();load()};
  }
 }
-
 grid.addEventListener('click',e=>{const c=e.target.closest('.card');if(c)open(c.dataset.id)});
 $('#scrim').addEventListener('click',e=>{if(e.target.id==='scrim')close()});
 addEventListener('keydown',e=>{if(e.key==='Escape')close()});
 [q,von,bis].forEach(i=>i.addEventListener('input',render));
-
 /* ---------- PDF auslesen (Admin: Fetter Teil = Topic, Rest = Fließtext, rechts = Zuständige) ---------- */
-const BOLD=/bold|black|heavy|semibold|demi|fett|bd\b/i;
-
-async function getHorizontalLines(page,W,H){
- const opList=await page.getOperatorList().catch(()=>null);
- if(!opList)return[];
- const OPS=pdfjsLib.OPS;
- let ctm=[1,0,0,1,0,0];
- const stack=[];
- const mul=(m1,m2)=>[
-  m1[0]*m2[0]+m1[2]*m2[1],
-  m1[1]*m2[0]+m1[3]*m2[1],
-  m1[0]*m2[2]+m1[2]*m2[3],
-  m1[1]*m2[2]+m1[3]*m2[3],
-  m1[0]*m2[4]+m1[2]*m2[5]+m1[4],
-  m1[1]*m2[4]+m1[3]*m2[5]+m1[5]
- ];
- const pt=(x,y)=>[ctm[0]*x+ctm[2]*y+ctm[4],ctm[1]*x+ctm[3]*y+ctm[5]];
- const ys=[];
- const addH=(x1,y1,x2,y2)=>{
-  if(Math.abs(y1-y2)<2.5&&Math.abs(x2-x1)>W*0.25&&y1>H*0.06&&y1<H*0.95)ys.push((y1+y2)/2);
- };
- for(let i=0;i<opList.fnArray.length;i++){
-  const fn=opList.fnArray[i],args=opList.argsArray[i];
-  if(fn===OPS.save)stack.push([...ctm]);
-  else if(fn===OPS.restore&&stack.length)ctm=stack.pop();
-  else if(fn===OPS.transform)ctm=mul(ctm,args);
-  else if(fn===OPS.rectangle){
-   const[x,y,w,h]=args;
-   const p1=pt(x,y),p2=pt(x+w,y),p3=pt(x,y+h),p4=pt(x+w,y+h);
-   addH(p1[0],p1[1],p2[0],p2[1]);addH(p3[0],p3[1],p4[0],p4[1]);
-  }else if(fn===OPS.constructPath){
-   const ops=args[0],coords=args[1];
-   let ci=0,cx=0,cy=0,sx=0,sy=0;
-   for(const op of ops){
-    if(op===OPS.moveTo){cx=coords[ci++];cy=coords[ci++];sx=cx;sy=cy;}
-    else if(op===OPS.lineTo){const nx=coords[ci++],ny=coords[ci++];const p1=pt(cx,cy),p2=pt(nx,ny);addH(p1[0],p1[1],p2[0],p2[1]);cx=nx;cy=ny;}
-    else if(op===OPS.closePath){const p1=pt(cx,cy),p2=pt(sx,sy);addH(p1[0],p1[1],p2[0],p2[1]);}
-    else if(op===OPS.rectangle){const x=coords[ci++],y=coords[ci++],w=coords[ci++],h=coords[ci++];const p1=pt(x,y),p2=pt(x+w,y),p3=pt(x,y+h),p4=pt(x+w,y+h);addH(p1[0],p1[1],p2[0],p2[1]);addH(p3[0],p3[1],p4[0],p4[1]);}
-    else if(op===OPS.curveTo)ci+=6;
-    else if(op===OPS.curveTo2||op===OPS.curveTo3)ci+=4;
-   }
-  }
- }
- ys.sort((a,b)=>b-a);
- const merged=[];
- for(const y of ys){if(!merged.length||merged[merged.length-1]-y>5)merged.push(y)}
- return merged;
-}
-
-function extractBoldTopicAndBody(rawText){
- // Sammelt alle **fettgedruckten** Segmente
- const boldMatches=[];
- rawText.replace(/\*\*(.+?)\*\*/g,(_,b)=>{
-  const clean=b.trim();
-  if(clean)boldMatches.push(clean);
-  return _;
- });
-
- // Erstes sinnvolles fettes Segment (z. B. >= 4 Zeichen und <= 110 Zeichen) als Topic nehmen
- const chosenBold=boldMatches.find(b=>b.length>=4&&b.length<=110)||boldMatches[0]||'';
-
- // Aus dem Text die **Markierungen** entfernen; falls das Topic ein eigener kurzer Titel am Anfang ist, aus dem Body entfernen
- let textWithoutMarks=rawText.replace(/\*\*/g,'').trim();
- if(chosenBold){
-  const escaped=chosenBold.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-  const leadRe=new RegExp('^'+escaped+'\\s*[:\\-–—]?\\s*\\n*','i');
-  if(leadRe.test(textWithoutMarks)){
-   textWithoutMarks=textWithoutMarks.replace(leadRe,'').trim();
-  }
- }
-
- const topic=chosenBold
-  ?(chosenBold.charAt(0).toUpperCase()+chosenBold.slice(1))
-  :(textWithoutMarks.split(/(?<=[.!?:])\s/)[0]||'Neues Thema').slice(0,80);
-
- return{topic,inhalt:textWithoutMarks};
-}
-
+const BOLD=/bold|black|heavy|semibold|demi|fett/i;
 async function parsePdf(file){
  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
- let nr='',sj='',datum='',intro=[];
- const rawRows=[];
-
- const fix=t=>t.replace(/-(\*\*)?\s(\*\*)?(?!und\b|oder\b|bzw\b|sowie\b)([a-zäöüß])/g,'$3').replace(/\*\*\s+\*\*/g,' ').trim();
-
+ let nr='',sj='',datum='',intro=[];const secs=[];let cur=null;
  for(let p=1;p<=pdf.numPages;p++){
   const page=await pdf.getPage(p),vp=page.getViewport({scale:1}),W=vp.width,H=vp.height;
-  const hLines=await getHorizontalLines(page,W,H);
+  await page.getOperatorList().catch(()=>{});
   const tc=await page.getTextContent(),fb={};
   const isB=n=>{if(!(n in fb)){try{fb[n]=BOLD.test(page.commonObjs.get(n).name||'')}catch(_){fb[n]=false}}return fb[n]};
-  const its=tc.items
-   .filter(i=>i.str&&i.str.trim()&&i.transform[5]>H*.06&&i.transform[5]<H*.95)
-   .map(i=>({s:i.str,x:i.transform[4],y:i.transform[5],w:i.width,b:isB(i.fontName)}));
-
-  const buildLines=arr=>{
-   arr.sort((m,n)=>n.y-m.y||m.x-n.x);
-   const ls=[];
-   for(const i of arr){
-    let l=ls[ls.length-1];
-    if(!l||Math.abs(l.y-i.y)>3){l={y:i.y,it:[]};ls.push(l)}
-    l.it.push(i);
-   }
-   return ls.map(l=>{
-    l.it.sort((m,n)=>m.x-n.x);
-    let t='',ob=false,end=null;
-    for(const i of l.it){
-     const sp=end!==null&&i.x-end>.8&&!/\s$/.test(t);
-     if(ob&&!i.b){t+='**';ob=false}
-     if(sp)t+=' ';
-     if(i.b&&!ob){t+='**';ob=true}
-     t+=i.s;end=i.x+i.w;
-    }
-    if(ob)t+='**';
-    return{y:l.y,t:t.replace(/\*\*\s*\*\*/g,'').trim()};
-   }).filter(l=>l.t);
-  };
-
-  if(p===1){
-   const all=buildLines([...its]).map(l=>l.t.replace(/\*\*/g,'')).join(' ');
-   let m=all.match(/Infobrief\s+(\d+)\s*\(\s*(\d{4})\s*\/\s*(\d{2})/);if(m){nr=+m[1];sj=m[2]+'/'+m[3]}
-   m=all.match(/K[öo]ln,\s*(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})/);if(m)datum=`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
-  }
-
-  const tableTop=hLines.length>=2?hLines[0]+4:H;
-  if(p===1&&hLines.length>=2){
-   const above=buildLines(its.filter(i=>i.y>tableTop));
-   for(const l of above){
-    const plainL=l.t.replace(/\*\*/g,'').trim();
-    if(!/^(Infobrief\s+\d|K[öo]ln,|Liebe\s|Thema\b|Inhalt\b|Zust[äa]ndig)/i.test(plainL))intro.push(plainL);
-   }
-  }
-
-  const bands=[];
-  if(hLines.length>=2){
-   for(let b=0;b<hLines.length-1;b++)bands.push({top:hLines[b]+3,bottom:hLines[b+1]-3,fromLine:true});
-   bands.push({top:hLines[hLines.length-1]-3,bottom:0,fromLine:false});
-  }else{
-   bands.push({top:H,bottom:0,fromLine:false});
-  }
-
-  for(const band of bands){
-   const bItems=its.filter(i=>i.y<=band.top&&i.y>band.bottom&&(p>1||hLines.length<2||i.y<=tableTop));
-   if(!bItems.length)continue;
-
-   const rightLines=buildLines(bItems.filter(i=>i.x>=W*0.78));
-   const leftLines=buildLines(bItems.filter(i=>i.x<W*0.78));
-
-   const rowPlain=leftLines.concat(rightLines).map(l=>l.t.replace(/\*\*/g,'')).join(' ').trim();
-   if(/^(Thema|Topic)\s+(Information|Inhalt|Mitteilung|Text).*(Zust[äa]ndig|Wer)/i.test(rowPlain))continue;
-   if(/^(Infobrief\s*\|\s*Kollegium|Viele Grüße)/i.test(rowPlain))continue;
-
-   const gaps=leftLines.slice(1).map((l,i)=>leftLines[i].y-l.y).filter(g=>g>0).sort((a,b)=>a-b);
-   const lh=gaps.length?gaps[Math.floor(gaps.length/2)]:14;
-
-   if(band.fromLine){
-    const who=fix(rightLines.map(l=>l.t.replace(/\*\*/g,'')).join(' · '));
-    const paras=[];
-    let ly=null;
-    for(const l of leftLines){
-     if(ly!==null&&ly-l.y<=lh*1.35&&!/^\**([-•]|\d\.)/.test(l.t)&&paras.length){
-      paras[paras.length-1]+=' '+l.t;
-     }else{
-      paras.push(l.t);
-     }
-     ly=l.y;
-    }
-    const combined=fix(paras.map(fix).join('\n\n'));
-    if(!combined&&!who)continue;
-
-    // Fortsetzung derselben Zeile auf der nächsten Seite an den letzten Eintrag anhängen
-    const prevRow=rawRows[rawRows.length-1];
-    const hasBoldInRow=/\*\*.+?\*\*/.test(combined);
-    if(!hasBoldInRow&&!who&&prevRow&&p>1){
-     prevRow.raw+=(prevRow.raw?'\n\n':'')+combined;
-    }else{
-     rawRows.push({raw:combined,who});
-    }
-   }else{
-    const rMap=[];
-    for(const r of rightLines){
-     const last=rMap[rMap.length-1];
-     if(last&&last.last-r.y<=lh*1.7){last.who+=(/\/$/.test(last.who)?' ':' · ')+r.t.replace(/\*\*/g,'');last.last=r.y}
-     else rMap.push({y:r.y,last:r.y,who:r.t.replace(/\*\*/g,'')});
-    }
-    let cur=null;
-    for(let idx=0;idx<leftLines.length;idx++){
-     const l=leftLines[idx];
-     const prev=idx>0?leftLines[idx-1]:null;
-     const bigGap=prev&&(prev.y-l.y)>lh*1.9;
-     const matchR=rMap.find(r=>Math.abs(r.y-l.y)<=lh*1.2&&!r.used);
-     if(!cur||bigGap||matchR){
-      if(matchR)matchR.used=true;
-      cur={raw:l.t,who:matchR?fix(matchR.who):'',ly:l.y};
-      rawRows.push(cur);
-     }else{
-      if(cur.ly-l.y<=lh*1.35&&!/^\**([-•]|\d\.)/.test(l.t))cur.raw+=' '+l.t;
-      else cur.raw+='\n\n'+l.t;
-      cur.ly=l.y;
-     }
-    }
-   }
-  }
+  const its=tc.items.filter(i=>i.str&&i.str.trim()&&i.transform[5]>H*.07).map(i=>({s:i.str,x:i.transform[4],y:i.transform[5],w:i.width,b:isB(i.fontName)}));
+  const mk=a=>{a.sort((m,n)=>n.y-m.y||m.x-n.x);const ls=[];for(const i of a){let l=ls[ls.length-1];if(!l||Math.abs(l.y-i.y)>2.5){l={y:i.y,it:[]};ls.push(l)}l.it.push(i)}
+   return ls.map(l=>{l.it.sort((m,n)=>m.x-n.x);let t='',ob=false,end=null;for(const i of l.it){const sp=end!==null&&i.x-end>.8&&!/\s$/.test(t);if(ob&&!i.b){t+='**';ob=false}if(sp)t+=' ';if(i.b&&!ob){t+='**';ob=true}t+=i.s;end=i.x+i.w}if(ob)t+='**';return{y:l.y,t:t.replace(/\*\*\s*\*\*/g,'').trim()}}).filter(l=>l.t)};
+  const left=mk(its.filter(i=>i.x<W*.81)),right=mk(its.filter(i=>i.x>=W*.81));
+  const gaps=left.slice(1).map((l,i)=>left[i].y-l.y).filter(g=>g>0).sort((a,b)=>a-b),lh=gaps.length?gaps[Math.floor(gaps.length/2)]:14;
+  const rows=[];for(const r of right){const l=rows[rows.length-1];if(l&&l.last-r.y<=lh*1.7){l.who+=(/\/$/.test(l.who)?' ':' · ')+r.t;l.last=r.y}else rows.push({y:r.y,last:r.y,who:r.t})}
+  if(p===1){const all=left.map(l=>l.t).join(' ');let m=all.match(/Infobrief\s+(\d+)\s*\(\s*(\d{4})\s*\/\s*(\d{2})/);if(m){nr=+m[1];sj=m[2]+'/'+m[3]}
+   m=all.match(/K[öo]ln,\s*(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})/);if(m)datum=`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`}
+  let rowSec=rows.map(r=>{const s={who:r.who,paras:[],lp:0,ly:0};secs.push(s);return s});
+  for(const l of left){
+   let k=-1;rows.forEach((r,i)=>{if(r.y+6>=l.y)k=i});
+   if(k<0){if(p===1){if(!/^\**(Infobrief\s+\d|K[öo]ln,|Liebe\s)/.test(l.t))intro.push(l.t.replace(/\*\*/g,''));continue}
+    if(!secs.length)continue;var s=secs[secs.length-1]}else s=rowSec[k];
+   const brk=l.y;if(s.lp===p&&s.ly-brk<=lh*1.35&&!/^\**([-•]|\d\.)/.test(l.t)&&s.paras.length)s.paras[s.paras.length-1]+=' '+l.t;else s.paras.push(l.t);s.lp=p;s.ly=brk}
  }
-
- const secs=rawRows.map(r=>{
-  const{topic,inhalt}=extractBoldTopicAndBody(fix(r.raw));
-  return{topic,who:r.who,inhalt};
- }).filter(s=>s.topic||s.inhalt);
-
+ const fix=t=>t.replace(/-(\*\*)?\s(\*\*)?(?!und\b|oder\b|bzw\b|sowie\b)([a-zäöüß])/g,'$3').replace(/\*\*\s+\*\*/g,' ').trim();
+ const out=secs.map(s=>{
+  let inhalt=s.paras.map(fix).join('\n\n');
+  const bolds=[];inhalt.replace(/\*\*(.+?)\*\*/g,(_,b)=>{if(b.trim())bolds.push(b.trim())});
+  let topic=bolds.find(b=>b.length>=3&&b.length<=95)||bolds[0]||'';
+  if(topic){
+   const esc=rx(topic);
+   inhalt=inhalt.replace(new RegExp('^'+esc+'\\s*[:\\-–—]?\\s*\\n*','i'),'').replace(/\*\*/g,'').trim();
+  }else{
+   inhalt=inhalt.replace(/\*\*/g,'').trim();
+   const f=inhalt.split(/(?<=[.!?:])\s/)[0];
+   topic=f.length>60?f.slice(0,57).replace(/\s\S*$/,'')+'…':f;
+  }
+  return{topic:topic.charAt(0).toUpperCase()+topic.slice(1),who:s.who.replace(/\*\*/g,''),inhalt};
+ });
  if(!sj&&datum){const[y,m]=datum.split('-').map(Number),a=m>=8?y:y-1;sj=a+'/'+String(a+1).slice(2)}
- return{nr,datum,sj,intro:fix(intro.join(' ')),secs};
+ return{nr,datum,sj,intro:fix(intro.join(' ')),secs:out};
 }
-
-/* ---------- Prüfschritt, Bearbeiten & Veröffentlichen ---------- */
+/* ---------- Prüfschritt und Veröffentlichen ---------- */
 $('#pdf').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
  openSheet('<div class="sbody"><p class="intro">PDF wird ausgelesen …</p></div>');
  try{draft=await parsePdf(f);draft.file=f;draft.editId=null;draft.pdf_pfad=null;review()}catch(err){openSheet(`<div class="shead"><h2>Fehler</h2><button class="btn" id="x">Schließen</button></div><div class="sbody"><p class="intro">Das PDF konnte nicht ausgelesen werden: ${E(err.message)}</p></div>`);$('#x').onclick=close}});
-
-$('#newManual').onclick=()=>{
- const today=new Date().toISOString().slice(0,10);
- const nextNr=L.length?Math.max(...L.map(x=>+x.nr||0))+1:1;
- draft={editId:null,nr:nextNr,datum:today,sj:'2026/27',intro:'',file:null,pdf_pfad:null,secs:[{topic:'',who:'',inhalt:''}]};
- review();
-};
-
+$('#addManual').onclick=()=>{const today=new Date().toISOString().slice(0,10);const nextNr=L.length?Math.max(...L.map(x=>+x.nr||0))+1:1;draft={editId:null,nr:nextNr,datum:today,sj:'2026/27',intro:'',file:null,pdf_pfad:null,secs:[{topic:'',who:'',inhalt:''}]};review()};
 function review(){
- const d=draft;
- const isEdit=!!d.editId;
- const ex=!isEdit?L.find(l=>l.nr===+d.nr):null;
- openSheet(`<div class="shead"><h2>${isEdit?'Infobrief bearbeiten':'Prüfen und veröffentlichen'}</h2><div class="hb"><button class="btn g" id="x">Abbrechen</button><button class="btn" id="pub">${isEdit?'Änderungen speichern':'Veröffentlichen'}</button></div></div><div class="sbody">
+ const d=draft,isEdit=!!d.editId,ex=!isEdit?L.find(l=>l.nr===+d.nr):null;
+ openSheet(`<div class="shead"><h2>${isEdit?'Infobrief bearbeiten':'Prüfen und veröffentlichen'}</h2><div class="hb"><button class="btn g" id="x">Abbrechen</button><button class="btn" id="pub">${isEdit?'Speichern':'Veröffentlichen'}</button></div></div><div class="sbody">
  <div class="sec"><div class="f3"><label>Nr.<input id="rn" type="number" value="${E(d.nr)}"></label><label>Datum<input id="rd" type="date" value="${E(d.datum)}"></label><label>Schuljahr<input id="rs" value="${E(d.sj)}"></label></div>
  <label>Einleitung<textarea id="ri" rows="2">${E(d.intro)}</textarea></label>${ex?'<p class="warn">Brief '+E(d.nr)+' existiert schon und wird ersetzt.</p>':''}<p class="msg" id="rm"></p></div>
- ${d.secs.map((s,i)=>`<div class="sec" data-i="${i}"><label>Topic<input class="t" value="${E(s.topic)}" placeholder="Überschrift des Themas"></label><label>Zuständige<input class="w" value="${E(s.who)}" placeholder="z. B. SL / Stufenleitung"></label><label>Text (**fett**, Leerzeile = Absatz)<textarea class="b" rows="6">${E(s.inhalt)}</textarea></label><div class="hb">${i?'<button class="btn g mj" type="button">Mit vorherigem zusammenführen</button>':''}<button class="btn danger rm" type="button">Box entfernen</button></div></div>`).join('')}
- <button class="btn add-box" id="addSec" type="button">+ Neue Topic-Box anlegen</button>
- </div>`);
- $('#x').onclick=close;
- $('#pub').onclick=publish;
- $('#addSec').onclick=()=>{sync();draft.secs.push({topic:'',who:'',inhalt:''});review()};
+ ${d.secs.map((s,i)=>`<div class="sec" data-i="${i}"><label>Topic<input class="t" value="${E(s.topic)}"></label><label>Zuständige<input class="w" value="${E(s.who)}"></label><label>Text (**fett**, Leerzeile = Absatz)<textarea class="b" rows="7">${E(s.inhalt)}</textarea></label><div class="hb">${i?'<button class="btn g mj">Mit vorherigem zusammenführen</button>':''}<button class="btn g rm">Entfernen</button></div></div>`).join('')}
+ <button class="btn g" id="addBox" type="button">+ Neue Topic-Box</button></div>`);
+ $('#x').onclick=close;$('#pub').onclick=publish;
+ $('#addBox').onclick=()=>{sync();draft.secs.push({topic:'',who:'',inhalt:''});review()};
  $('#sheet').querySelectorAll('.sec[data-i]').forEach(el=>{const i=+el.dataset.i;
   el.querySelector('.rm').onclick=()=>{sync();draft.secs.splice(i,1);review()};
-  const m=el.querySelector('.mj');if(m)m.onclick=()=>{sync();const a=draft.secs[i-1],b=draft.secs.splice(i,1)[0];a.inhalt+=(a.inhalt?'\n\n':'')+b.inhalt;review()}});
+  const m=el.querySelector('.mj');if(m)m.onclick=()=>{sync();const a=draft.secs[i-1],b=draft.secs.splice(i,1)[0];a.inhalt+='\n\n'+b.inhalt;review()}});
 }
-
 function sync(){const g=id=>$(id).value;draft.nr=g('#rn');draft.datum=g('#rd');draft.sj=g('#rs');draft.intro=g('#ri');
  $('#sheet').querySelectorAll('.sec[data-i]').forEach(el=>{const s=draft.secs[+el.dataset.i];s.topic=el.querySelector('.t').value;s.who=el.querySelector('.w').value;s.inhalt=el.querySelector('.b').value})}
-
 async function publish(){
  sync();const d=draft,m=$('#rm');
  if(!d.nr||!d.datum||!d.sj){m.textContent='Bitte Nr., Datum und Schuljahr ausfüllen.';return}
- const secs=d.secs.filter(s=>s.topic.trim()&&s.inhalt.trim());if(!secs.length){m.textContent='Bitte mindestens eine vollständige Topic-Box (Topic + Text) anlegen.';return}
+ const secs=d.secs.filter(s=>s.topic.trim()&&s.inhalt.trim());if(!secs.length){m.textContent='Es gibt keinen Abschnitt.';return}
  $('#pub').disabled=true;m.textContent='Wird gespeichert …';
  try{
   let path=d.pdf_pfad||null;
   if(d.file){
    path=`${d.sj.replace('/','-')}/infobrief-${d.nr}.pdf`;
-   const up=await sb.storage.from('infobriefe').upload(path,d.file,{upsert:true,contentType:'application/pdf'});
-   if(up.error)throw up.error;
+   let r=await sb.storage.from('infobriefe').upload(path,d.file,{upsert:true,contentType:'application/pdf'});if(r.error)throw r.error;
   }
-
   let briefId=d.editId;
   if(briefId){
-   const u=await sb.from('briefe').update({schuljahr:d.sj,nr:+d.nr,datum:d.datum,intro:d.intro,pdf_pfad:path}).eq('id',briefId);
-   if(u.error)throw u.error;
-   const delA=await sb.from('abschnitte').delete().eq('brief_id',briefId);
-   if(delA.error)throw delA.error;
+   let r=await sb.from('briefe').update({schuljahr:d.sj,nr:+d.nr,datum:d.datum,intro:d.intro,pdf_pfad:path}).eq('id',briefId);if(r.error)throw r.error;
+   r=await sb.from('abschnitte').delete().eq('brief_id',briefId);if(r.error)throw r.error;
   }else{
-   const delOld=await sb.from('briefe').delete().eq('schuljahr',d.sj).eq('nr',+d.nr);
-   if(delOld.error)throw delOld.error;
-   const ins=await sb.from('briefe').insert({schuljahr:d.sj,nr:+d.nr,datum:d.datum,intro:d.intro,pdf_pfad:path}).select('id').single();
-   if(ins.error)throw ins.error;
-   briefId=ins.data.id;
+   let r=await sb.from('briefe').delete().eq('schuljahr',d.sj).eq('nr',+d.nr);if(r.error)throw r.error;
+   r=await sb.from('briefe').insert({schuljahr:d.sj,nr:+d.nr,datum:d.datum,intro:d.intro,pdf_pfad:path}).select('id').single();if(r.error)throw r.error;
+   briefId=r.data.id;
   }
-
-  const a=await sb.from('abschnitte').insert(secs.map((s,i)=>({brief_id:briefId,pos:i,topic:s.topic.trim(),zustaendige:s.who.trim(),inhalt:s.inhalt.trim()})));
-  if(a.error)throw a.error;
-  close();draft=null;await load();
+  const a=await sb.from('abschnitte').insert(secs.map((s,i)=>({brief_id:briefId,pos:i,topic:s.topic.trim(),zustaendige:s.who.trim(),inhalt:s.inhalt.trim()})));if(a.error)throw a.error;
+  close();draft=null;load()
  }catch(err){m.textContent='Fehler: '+err.message;$('#pub').disabled=false}
 }
 start();
