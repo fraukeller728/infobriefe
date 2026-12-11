@@ -160,7 +160,7 @@ grid.addEventListener('click',e=>{const c=e.target.closest('.card');if(c)open(c.
 $('#scrim').addEventListener('click',e=>{if(e.target.id==='scrim')close()});
 addEventListener('keydown',e=>{if(e.key==='Escape')close()});
 [q,von,bis].forEach(i=>i.addEventListener('input',render));
-/* ---------- PDF auslesen (Admin: Fetter Teil = Topic, Rest = Fließtext, rechts = Zuständige) ---------- */
+/* ---------- PDF auslesen (1. Fettgedrucktes = Topic, 2. Fallback ohne Fett = Nummerierung/Themenanfang) ---------- */
 const BOLD=/bold|black|heavy|semibold|demi|fett/i;
 async function parsePdf(file){
  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
@@ -183,23 +183,52 @@ async function parsePdf(file){
    let k=-1;rows.forEach((r,i)=>{if(r.y+6>=l.y)k=i});
    if(k<0){if(p===1){if(!/^\**(Infobrief\s+\d|K[öo]ln,|Liebe\s)/.test(l.t))intro.push(l.t.replace(/\*\*/g,''));continue}
     if(!secs.length)continue;var s=secs[secs.length-1]}else s=rowSec[k];
-   const brk=l.y;if(s.lp===p&&s.ly-brk<=lh*1.35&&!/^\**([-•]|\d\.)/.test(l.t)&&s.paras.length)s.paras[s.paras.length-1]+=' '+l.t;else s.paras.push(l.t);s.lp=p;s.ly=brk}
+   const brk=l.y;if(s.lp===p&&s.ly-brk<=lh*1.35&&!/^\**([-•]|\d+\.)/.test(l.t)&&s.paras.length)s.paras[s.paras.length-1]+=' '+l.t;else s.paras.push(l.t);s.lp=p;s.ly=brk}
  }
  const fix=t=>t.replace(/-(\*\*)?\s(\*\*)?(?!und\b|oder\b|bzw\b|sowie\b)([a-zäöüß])/g,'$3').replace(/\*\*\s+\*\*/g,' ').trim();
- const out=secs.map(s=>{
-  let inhalt=s.paras.map(fix).join('\n\n');
-  const bolds=[];inhalt.replace(/\*\*(.+?)\*\*/g,(_,b)=>{if(b.trim())bolds.push(b.trim())});
-  let topic=bolds.find(b=>b.length>=3&&b.length<=95)||bolds[0]||'';
-  if(topic){
-   const esc=rx(topic);
-   inhalt=inhalt.replace(new RegExp('^'+esc+'\\s*[:\\-–—]?\\s*\\n*','i'),'').replace(/\*\*/g,'').trim();
+ const out=[];
+ for(const s of secs){
+  const rawParas=s.paras.map(fix).filter(Boolean);
+  if(!rawParas.length)continue;
+  const full=rawParas.join('\n\n');
+  const bolds=[];
+  full.replace(/\*\*(.+?)\*\*/g,(_,b)=>{if(b.trim())bolds.push(b.trim())});
+
+  if(bolds.length){
+   // 1. Fettgedrucktes ist vorhanden -> fettgedruckter Teil als Topic, Rest als Fließtext
+   let topic=bolds.find(b=>b.length>=3&&b.length<=95)||bolds[0];
+   let inhalt=full.replace(new RegExp('^'+rx(topic)+'\\s*[:\\-–—]?\\s*\\n*','i'),'').replace(/\*\*/g,'').trim();
+   out.push({topic:topic.charAt(0).toUpperCase()+topic.slice(1),who:s.who.replace(/\*\*/g,''),inhalt});
   }else{
-   inhalt=inhalt.replace(/\*\*/g,'').trim();
-   const f=inhalt.split(/(?<=[.!?:])\s/)[0];
-   topic=f.length>60?f.slice(0,57).replace(/\s\S*$/,'')+'…':f;
+   // 2. Kein Fettgedrucktes -> nummerierte Punkte (1., 2., 3.) und Themenanfänge als eigene Topics erkennen
+   const subBlocks=[];
+   let curSub=null;
+   for(const para of rawParas){
+    const numMatch=para.match(/^(\d+\s*\.\s*[^\n.!?]{2,80})/);
+    if(numMatch){
+     if(curSub)subBlocks.push(curSub);
+     const tPart=numMatch[1].replace(/\s+/g,' ').trim();
+     const restPart=para.slice(numMatch[0].length).replace(/^[:\-–—\s]+/,'').trim();
+     curSub={topic:tPart,parts:restPart?[restPart]:[]};
+    }else if(!curSub){
+     const firstSent=para.split(/(?<=[.!?:])\s/)[0]||'';
+     const tPart=firstSent.length>65?firstSent.slice(0,62).replace(/\s\S*$/,'')+'…':firstSent;
+     const restPart=para.length>firstSent.length?para.slice(firstSent.length).trim():'';
+     curSub={topic:tPart||'Neues Thema',parts:restPart?[restPart]:[]};
+    }else{
+     curSub.parts.push(para);
+    }
+   }
+   if(curSub)subBlocks.push(curSub);
+   for(const sb of subBlocks){
+    out.push({
+     topic:sb.topic.charAt(0).toUpperCase()+sb.topic.slice(1),
+     who:s.who.replace(/\*\*/g,''),
+     inhalt:sb.parts.join('\n\n')
+    });
+   }
   }
-  return{topic:topic.charAt(0).toUpperCase()+topic.slice(1),who:s.who.replace(/\*\*/g,''),inhalt};
- });
+ }
  if(!sj&&datum){const[y,m]=datum.split('-').map(Number),a=m>=8?y:y-1;sj=a+'/'+String(a+1).slice(2)}
  return{nr,datum,sj,intro:fix(intro.join(' ')),secs:out};
 }
