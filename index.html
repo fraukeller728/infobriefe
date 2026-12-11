@@ -107,7 +107,7 @@ const CONFIG={
 const sb=supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_ANON_KEY);
 pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const $=s=>document.querySelector(s),grid=$('#grid'),q=$('#q'),von=$('#von'),bis=$('#bis');
-let L=[],isAdmin=false,adminMode=false,draft=null;
+let L=[],isAdmin=false,draft=null;
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rx=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const fmt=d=>new Date(d+'T12:00').toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'long',year:'numeric'});
@@ -120,7 +120,10 @@ $('#lw').onclick=e=>{e.preventDefault();loginAdmin=!loginAdmin;$('#lw').textCont
 $('#lf').addEventListener('submit',async e=>{e.preventDefault();$('#le').textContent='';
  const{error}=await sb.auth.signInWithPassword({email:loginAdmin?CONFIG.ADMIN_EMAIL:CONFIG.LESE_EMAIL,password:$('#lp').value});
  if(error){$('#le').textContent='Anmeldung fehlgeschlagen: '+error.message;return}$('#lp').value='';start()});
-$('#out').onclick=async()=>{await sb.auth.signOut();location.reload()};
+$('#out').onclick=async()=>{
+ try{await sb.auth.signOut({scope:'local'})}catch(_){}
+ isAdmin=false;$('#adm').hidden=true;$('#out').hidden=true;$('#login').hidden=false;
+};
 async function start(){
  const{data:{session}}=await sb.auth.getSession();
  if(!session){$('#login').hidden=false;$('#out').hidden=true;return}
@@ -160,14 +163,77 @@ grid.addEventListener('click',e=>{const c=e.target.closest('.card');if(c)open(c.
 $('#scrim').addEventListener('click',e=>{if(e.target.id==='scrim')close()});
 addEventListener('keydown',e=>{if(e.key==='Escape')close()});
 [q,von,bis].forEach(i=>i.addEventListener('input',render));
-/* ---------- PDF auslesen (1. Fettgedrucktes = Topic, 2. Fallback ohne Fett = Nummerierung/Themenanfang) ---------- */
+/* ---------- PDF auslesen ---------- */
 const BOLD=/bold|black|heavy|semibold|demi|fett/i;
+const OPS=pdfjsLib.OPS||{};
+function getHorizontalLines(opList,W){
+ const ys=[];
+ if(!opList||!opList.fnArray)return ys;
+ let ctm=[1,0,0,1,0,0];
+ const stack=[];
+ const mm=(a,b)=>[a[0]*b[0]+a[1]*b[2],a[0]*b[1]+a[1]*b[3],a[2]*b[0]+a[3]*b[2],a[2]*b[1]+a[3]*b[3],a[4]*b[0]+a[5]*b[2]+b[4],a[4]*b[1]+a[5]*b[3]+b[5]];
+ const pt=(x,y)=>[ctm[0]*x+ctm[2]*y+ctm[4],ctm[1]*x+ctm[3]*y+ctm[5]];
+ let cur=null;
+ for(let i=0;i<opList.fnArray.length;i++){
+  const fn=opList.fnArray[i],args=opList.argsArray[i];
+  if(fn===OPS.save){stack.push(ctm.slice())}
+  else if(fn===OPS.restore){if(stack.length)ctm=stack.pop()}
+  else if(fn===OPS.transform){ctm=mm(ctm,args)}
+  else if(fn===OPS.moveTo){cur=pt(args[0],args[1])}
+  else if(fn===OPS.lineTo&&cur){
+   const p2=pt(args[0],args[1]);
+   if(Math.abs(p2[1]-cur[1])<1.2&&Math.abs(p2[0]-cur[0])>W*.35)ys.push(p2[1]);
+   cur=p2;
+  }else if(fn===OPS.rectangle){
+   const p1=pt(args[0],args[1]),p2=pt(args[0]+args[2],args[1]+args[3]);
+   if(Math.abs(p2[1]-p1[1])<2&&Math.abs(p2[0]-p1[0])>W*.35)ys.push(p1[1],p2[1]);
+  }
+ }
+ ys.sort((a,b)=>b-a);
+ const dedup=[];
+ for(const y of ys){if(!dedup.length||Math.abs(dedup[dedup.length-1]-y)>3)dedup.push(y)}
+ return dedup;
+}
+function buildTopicFromSection(rawText,who){
+ const cleanText=rawText.trim();
+ if(!cleanText)return null;
+ const bolds=[];
+ cleanText.replace(/\*\*(.+?)\*\*/g,(_,b)=>{if(b.trim())bolds.push(b.trim())});
+
+ let topic='';
+ let inhalt=cleanText;
+
+ if(bolds.length){
+  // Innerhalb des Abschnitts nach Fettgedrucktem suchen und als Topic übernehmen
+  topic=bolds.find(b=>b.length>=3&&b.length<=95)||bolds[0];
+  inhalt=cleanText.replace(new RegExp('^\\*{0,2}'+rx(topic)+'\\*{0,2}\\s*[:\\-–—]?\\s*\\n*','i'),'').replace(/\*\*/g,'').trim();
+  if(!inhalt)inhalt=cleanText.replace(/\*\*/g,'').trim();
+ }else{
+  // Fallback nur ohne Fettgedrucktes: Nummerierung (1., 2., 3.) oder ersten Satz als Topic
+  const plainFull=cleanText.replace(/\*\*/g,'').trim();
+  const numMatch=plainFull.match(/^(\d+\s*\.\s*[^.!?\n]{2,80})/);
+  if(numMatch){
+   topic=numMatch[1].replace(/\s+/g,' ').trim();
+   inhalt=plainFull.slice(numMatch[0].length).replace(/^[:\-–—\s]+/,'').trim()||plainFull;
+  }else{
+   const f=plainFull.split(/(?<=[.!?:])\s/)[0]||plainFull;
+   topic=f.length>65?f.slice(0,62).replace(/\s\S*$/,'')+'…':f;
+   inhalt=plainFull;
+  }
+ }
+
+ topic=topic.charAt(0).toUpperCase()+topic.slice(1);
+ return{topic,who:(who||'').replace(/\*\*/g,'').trim(),inhalt};
+}
 async function parsePdf(file){
  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
- let nr='',sj='',datum='',intro=[];const secs=[];
+ let nr='',sj='',datum='',intro=[];const rawSecs=[];
+ const fix=t=>t.replace(/-(\*\*)?\s(\*\*)?(?!und\b|oder\b|bzw\b|sowie\b)([a-zäöüß])/g,'$3').replace(/\*\*\s+\*\*/g,' ').trim();
+
  for(let p=1;p<=pdf.numPages;p++){
   const page=await pdf.getPage(p),vp=page.getViewport({scale:1}),W=vp.width,H=vp.height;
-  await page.getOperatorList().catch(()=>{});
+  const opList=await page.getOperatorList().catch(()=>null);
+  const hLines=getHorizontalLines(opList,W);
   const tc=await page.getTextContent(),fb={};
   const isB=n=>{if(!(n in fb)){try{fb[n]=BOLD.test(page.commonObjs.get(n).name||'')}catch(_){fb[n]=false}}return fb[n]};
   const its=tc.items.filter(i=>i.str&&i.str.trim()&&i.transform[5]>H*.07).map(i=>({s:i.str,x:i.transform[4],y:i.transform[5],w:i.width,b:isB(i.fontName)}));
@@ -178,56 +244,84 @@ async function parsePdf(file){
   const rows=[];for(const r of right){const l=rows[rows.length-1];if(l&&l.last-r.y<=lh*1.7){l.who+=(/\/$/.test(l.who)?' ':' · ')+r.t;l.last=r.y}else rows.push({y:r.y,last:r.y,who:r.t})}
   if(p===1){const all=left.map(l=>l.t).join(' ');let m=all.match(/Infobrief\s+(\d+)\s*\(\s*(\d{4})\s*\/\s*(\d{2})/);if(m){nr=+m[1];sj=m[2]+'/'+m[3]}
    m=all.match(/K[öo]ln,\s*(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})/);if(m)datum=`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`}
-  let rowSec=rows.map(r=>{const s={who:r.who,paras:[],lp:0,ly:0};secs.push(s);return s});
-  for(const l of left){
-   let k=-1;rows.forEach((r,i)=>{if(r.y+6>=l.y)k=i});
-   if(k<0){if(p===1){if(!/^\**(Infobrief\s+\d|K[öo]ln,|Liebe\s)/.test(l.t))intro.push(l.t.replace(/\*\*/g,''));continue}
-    if(!secs.length)continue;var s=secs[secs.length-1]}else s=rowSec[k];
-   const brk=l.y;if(s.lp===p&&s.ly-brk<=lh*1.35&&!/^\**([-•]|\d+\.)/.test(l.t)&&s.paras.length)s.paras[s.paras.length-1]+=' '+l.t;else s.paras.push(l.t);s.lp=p;s.ly=brk}
- }
- const fix=t=>t.replace(/-(\*\*)?\s(\*\*)?(?!und\b|oder\b|bzw\b|sowie\b)([a-zäöüß])/g,'$3').replace(/\*\*\s+\*\*/g,' ').trim();
- const out=[];
- for(const s of secs){
-  const rawParas=s.paras.map(fix).filter(Boolean);
-  if(!rawParas.length)continue;
-  const full=rawParas.join('\n\n');
-  const bolds=[];
-  full.replace(/\*\*(.+?)\*\*/g,(_,b)=>{if(b.trim())bolds.push(b.trim())});
 
-  if(bolds.length){
-   // 1. Fettgedrucktes ist vorhanden -> fettgedruckter Teil als Topic, Rest als Fließtext
-   let topic=bolds.find(b=>b.length>=3&&b.length<=95)||bolds[0];
-   let inhalt=full.replace(new RegExp('^'+rx(topic)+'\\s*[:\\-–—]?\\s*\\n*','i'),'').replace(/\*\*/g,'').trim();
-   out.push({topic:topic.charAt(0).toUpperCase()+topic.slice(1),who:s.who.replace(/\*\*/g,''),inhalt});
+  if(hLines.length>=2){
+   // Mit erkannten horizontalen Trennlinien
+   const pageSecs=[];
+   for(let i=0;i<hLines.length-1;i++){
+    const topY=hLines[i],botY=hLines[i+1];
+    const whoMatch=rows.filter(r=>r.y<=topY+4&&r.y>=botY-4).map(r=>r.who).join(' · ');
+    const s={who:whoMatch,paras:[],lp:0,ly:0,topY,botY};
+    rawSecs.push(s);pageSecs.push(s);
+   }
+   for(const l of left){
+    const s=pageSecs.find(sec=>l.y<=sec.topY+3&&l.y>=sec.botY-3);
+    if(!s){if(p===1&&!/^\**(Infobrief\s+\d|K[öo]ln,|Liebe\s)/.test(l.t)){intro.push(l.t.replace(/\*\*/g,''));continue}
+     const fallbackSec=pageSecs[pageSecs.length-1]||rawSecs[rawSecs.length-1];
+     if(!fallbackSec)continue;
+     const brk=l.y;if(fallbackSec.lp===p&&fallbackSec.ly-brk<=lh*1.35&&!/^\**([-•]|\d+\.)/.test(l.t)&&fallbackSec.paras.length)fallbackSec.paras[fallbackSec.paras.length-1]+=' '+l.t;else fallbackSec.paras.push(l.t);fallbackSec.lp=p;fallbackSec.ly=brk;continue}
+    const brk=l.y;if(s.lp===p&&s.ly-brk<=lh*1.35&&!/^\**([-•]|\d+\.)/.test(l.t)&&s.paras.length)s.paras[s.paras.length-1]+=' '+l.t;else s.paras.push(l.t);s.lp=p;s.ly=brk;
+   }
   }else{
-   // 2. Kein Fettgedrucktes -> nummerierte Punkte (1., 2., 3.) und Themenanfänge als eigene Topics erkennen
-   const subBlocks=[];
-   let curSub=null;
-   for(const para of rawParas){
-    const numMatch=para.match(/^(\d+\s*\.\s*[^\n.!?]{2,80})/);
-    if(numMatch){
-     if(curSub)subBlocks.push(curSub);
-     const tPart=numMatch[1].replace(/\s+/g,' ').trim();
-     const restPart=para.slice(numMatch[0].length).replace(/^[:\-–—\s]+/,'').trim();
-     curSub={topic:tPart,parts:restPart?[restPart]:[]};
-    }else if(!curSub){
-     const firstSent=para.split(/(?<=[.!?:])\s/)[0]||'';
-     const tPart=firstSent.length>65?firstSent.slice(0,62).replace(/\s\S*$/,'')+'…':firstSent;
-     const restPart=para.length>firstSent.length?para.slice(firstSent.length).trim():'';
-     curSub={topic:tPart||'Neues Thema',parts:restPart?[restPart]:[]};
+   // Ohne Trennlinien: Absätze bilden, Zuständige derselben Zeile zuordnen und eigene Boxen pro Abschnitt erzeugen
+   const paras=[];
+   for(const l of left){
+    if(p===1&&!paras.length&&/^\**(Infobrief\s+\d|K[öo]ln,|Liebe\s)/.test(l.t.replace(/\*\*/g,''))){intro.push(l.t.replace(/\*\*/g,''));continue}
+    const prev=paras[paras.length-1];
+    const startsNewListOrBold=/^\**([-•]|\d+\.)/.test(l.t);
+    if(prev&&prev.p===p&&(prev.y-l.y)<=lh*1.35&&!startsNewListOrBold){
+     prev.t+=' '+l.t;prev.y=l.y;
     }else{
-     curSub.parts.push(para);
+     paras.push({p,y:l.y,t:l.t});
     }
    }
-   if(curSub)subBlocks.push(curSub);
-   for(const sb of subBlocks){
-    out.push({
-     topic:sb.topic.charAt(0).toUpperCase()+sb.topic.slice(1),
-     who:s.who.replace(/\*\*/g,''),
-     inhalt:sb.parts.join('\n\n')
-    });
+
+   // Jeder Zeile rechts (row) ihren vertikalen Bereich zuweisen
+   const rowBands=rows.map((r,idx)=>{
+    const upper=idx===0?Infinity:(rows[idx-1].y+r.y)/2+6;
+    const lower=idx===rows.length-1?-Infinity:(r.y+rows[idx+1].y)/2+6;
+    return{who:r.who,upper,lower,chunks:[]};
+   });
+
+   for(const para of paras){
+    const cleanP=fix(para.t);
+    if(!cleanP)continue;
+    let band=rowBands.find(b=>para.y<=b.upper&&para.y>b.lower);
+    if(!band&&rowBands.length){
+     band=para.y>rowBands[0].upper?rowBands[0]:rowBands[rowBands.length-1];
+    }
+    if(band){
+     const startsBoldOrNum=/^(\*\*.+?\*\*|\d+\s*\.)/.test(cleanP);
+     if(startsBoldOrNum&&band.chunks.length){
+      band.chunks.push([cleanP]);
+     }else{
+      if(!band.chunks.length)band.chunks.push([]);
+      band.chunks[band.chunks.length-1].push(cleanP);
+     }
+    }else{
+     // Falls rechts gar keine Einträge stehen: jeden neuen Fett-/Nummerierungs-Absatz als eigene Box nehmen
+     const startsBoldOrNum=/^(\*\*.+?\*\*|\d+\s*\.)/.test(cleanP);
+     if(startsBoldOrNum||!rawSecs.length){
+      rawSecs.push({who:'',paras:[cleanP]});
+     }else{
+      rawSecs[rawSecs.length-1].paras.push(cleanP);
+     }
+    }
+   }
+
+   for(const b of rowBands){
+    for(const ch of b.chunks){
+     if(ch.length)rawSecs.push({who:b.who,paras:ch});
+    }
    }
   }
+ }
+
+ const out=[];
+ for(const s of rawSecs){
+  const full=s.paras.map(fix).filter(Boolean).join('\n\n');
+  const item=buildTopicFromSection(full,s.who);
+  if(item)out.push(item);
  }
  if(!sj&&datum){const[y,m]=datum.split('-').map(Number),a=m>=8?y:y-1;sj=a+'/'+String(a+1).slice(2)}
  return{nr,datum,sj,intro:fix(intro.join(' ')),secs:out};
